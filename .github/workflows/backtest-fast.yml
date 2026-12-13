@@ -1,0 +1,71 @@
+name: historical-backtest-fast
+on:
+  workflow_dispatch:
+    inputs:
+      max_credits_per_chunk: { description: "Credit cap per chunk", default: "60000" }
+permissions: { contents: write }
+jobs:
+  chunk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        range:
+          - "2022-09-01 2022-11-15"
+          - "2022-11-16 2023-02-28"
+          - "2023-09-01 2023-11-15"
+          - "2023-11-16 2024-02-28"
+          - "2024-09-01 2024-11-15"
+          - "2024-11-16 2025-02-28"
+          - "2025-09-01 2025-11-15"
+          - "2025-11-16 2026-02-28"
+          - "2026-09-01 2026-10-25"
+          - "2026-10-26 2026-12-12"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests==2.32.3
+      - run: curl -fsSL -o games.csv https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv
+      - name: Run chunk
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          DB: chunk.sqlite
+          RAW_DIR: raw
+        run: |
+          set -- ${{ matrix.range }}
+          python -m oddsbot.backtest --games games.csv --from $1 --to $2 --max-credits ${{ inputs.max_credits_per_chunk }} | tail -40
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chunk-${{ strategy.job-index }}
+          path: |
+            chunk.sqlite
+            raw/
+          if-no-files-found: warn
+  merge:
+    needs: chunk
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests==2.32.3
+      - uses: actions/download-artifact@v4
+        with: { path: chunks }
+      - name: Merge + report
+        run: |
+          python -m oddsbot.merge backtest_all.sqlite $(ls chunks/*/chunk.sqlite) | tee BACKTEST.md
+          cat BACKTEST.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Save to backtest-fast branch
+        run: |
+          mkdir out && cp BACKTEST.md backtest_all.sqlite out/ && cd out
+          git init -q -b backtest-fast && git config user.name oddsbot && git config user.email oddsbot@users.noreply.github.com
+          git add -A && git commit -qm "backtest $(date -u +%FT%H:%MZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" backtest-fast:backtest-fast
+      - name: Phone summary
+        env: { NTFY_TOPIC: "${{ secrets.NTFY_TOPIC }}" }
+        run: |
+          [ -n "$NTFY_TOPIC" ] && curl -s -H "Title: Backtest finished" --data-binary @<(grep -E "Verdict|Mean CLV|CLV 95%|Results" BACKTEST.md) "https://ntfy.sh/$NTFY_TOPIC" || true

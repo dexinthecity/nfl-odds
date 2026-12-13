@@ -48,9 +48,14 @@ def snapshot_times(games):
     ts = {g['ko'] - dt.timedelta(minutes=m) for g in games for m in OFFSETS_MIN}
     return sorted(t.replace(second=0, microsecond=0) for t in ts)
 
-def fetch_snapshot(api_key, cfg, when):
-    r = requests.get(HIST, timeout=60, params={'apiKey': api_key, 'regions': cfg['regions'], 'markets': cfg['markets'],
+def fetch_snapshot(api_key, cfg, when, tries=5):
+    import time
+    for i in range(tries):
+        r = requests.get(HIST, timeout=60, params={'apiKey': api_key, 'regions': cfg['regions'], 'markets': cfg['markets'],
                                                'oddsFormat': 'american', 'dateFormat': 'iso', 'date': iso(when)})
+        if r.status_code not in (429, 500, 502, 503, 504):
+            break
+        time.sleep(2 ** i)
     if r.status_code != 200:
         return r.status_code, None, r.content, r.headers
     p = r.json()
@@ -79,7 +84,9 @@ def replay(con, rules, snaps, get, max_credits, log=print):
     """get(when) -> (status, snapshot_time, body_bytes, headers). Injected so it can be tested offline."""
     cfg = rules['collector']
     per = 10 * len(cfg['markets'].split(',')) * len(cfg['regions'].split(','))
-    done = {r[0].split(';')[0] for r in con.execute("SELECT reason FROM runs WHERE reason LIKE 'requested %'")}
+    # only successful pulls count as done; failed snapshots are retried on resume
+    done = {r[0].split(';')[0] for r in con.execute(
+        "SELECT reason FROM runs WHERE reason LIKE 'requested %' AND status IN ('OK','DEGRADED','NO_GAMES_EXPECTED')")}
     spent = 0
     for when in snaps:
         tag = f'requested {iso(when)}'
@@ -138,7 +145,9 @@ if __name__ == '__main__':
         raise SystemExit
     con = db.connect(os.environ.get('DB', 'data/backtest.sqlite'))   # never mixed with the live paper DB
     key = os.environ['ODDS_API_KEY']
-    done = {r[0].split(';')[0] for r in con.execute("SELECT reason FROM runs WHERE reason LIKE 'requested %'")}
+    # only successful pulls count as done; failed snapshots are retried on resume
+    done = {r[0].split(';')[0] for r in con.execute(
+        "SELECT reason FROM runs WHERE reason LIKE 'requested %' AND status IN ('OK','DEGRADED','NO_GAMES_EXPECTED')")}
     todo = [w for w in snaps if f'requested {iso(w)}' not in done][: a.max_credits // per]
     t0 = time.time()
     cache = prefetch(todo, lambda w: fetch_with_retry(key, rules['collector'], w), a.workers)
