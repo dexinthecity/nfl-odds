@@ -1,0 +1,42 @@
+{
+ "rules_version": "lineshop_v2",
+ "frozen_note": "v2 = v1 with ONE change: devig multiplicative -> shin (v1 backtest showed +CLV but -ROI concentrated in longshots). Frozen before any v2 results.",
+ "collector": {
+  "regions": "us,eu",
+  "markets": "h2h,spreads,totals",
+  "sharp_book": "pinnacle",
+  "min_books": 4,
+  "max_book_update_age_min": 90
+ },
+ "strategy": {
+  "soft_books": [
+   "draftkings",
+   "fanduel",
+   "betmgm",
+   "williamhill_us",
+   "espnbet",
+   "fanatics",
+   "betrivers"
+  ],
+  "devig": "shin",
+  "min_ev": 0.02,
+  "max_ev": 0.1,
+  "max_ev_note": "EV above this is treated as a stale/bad quote, not an edge",
+  "max_sharp_age_min": 30,
+  "max_soft_age_min": 30,
+  "decide_min_minutes_before_kickoff": 15,
+  "decide_max_hours_before_kickoff": 72,
+  "stake_units": 1.0,
+  "max_data_age_min": 45
+ },
+ "clv": {
+  "max_close_gap_min": 30
+ },
+ "promotion_gate": {
+  "min_clv_bets": 300,
+  "clv_ci95_lower_gt": 0.0,
+  "min_close_capture_rate": 0.9,
+  "max_collector_failure_rate": 0.05,
+  "note": "Gate passing -> small real stakes (<=0.25 Kelly, hard bankroll cap). ROI alone never promotes."
+ }
+}

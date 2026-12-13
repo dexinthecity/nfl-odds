@@ -15,17 +15,34 @@ from .collector import parse_t, iso, utcnow
 def dec(a):
     return 1 + a / 100 if a > 0 else 1 + 100 / abs(a)
 
-def devig(prices):
-    """Multiplicative no-vig. prices: {outcome_key: american}. Returns {outcome_key: prob}."""
+def devig(prices, method='multiplicative'):
+    """Remove the vig. prices: {outcome_key: american}. Returns {outcome_key: prob}.
+    multiplicative: scale implied probs to sum to 1 (overstates longshots).
+    shin: Shin (1993) model; assigns more of the margin to longshots."""
     inv = {k: 1 / dec(v) for k, v in prices.items()}
     s = sum(inv.values())
-    return {k: v / s for k, v in inv.items()}
+    if method == 'multiplicative' or s <= 1:
+        return {k: v / s for k, v in inv.items()}
+    if method != 'shin':
+        raise ValueError(method)
+    def probs(z):
+        return {k: ((z * z + 4 * (1 - z) * v * v / s) ** 0.5 - z) / (2 * (1 - z)) for k, v in inv.items()}
+    lo, hi = 0.0, 0.5
+    for _ in range(100):              # bisection: find z with probabilities summing to 1
+        z = (lo + hi) / 2
+        if sum(probs(z).values()) > 1:
+            lo = z
+        else:
+            hi = z
+    p = probs((lo + hi) / 2)
+    t = sum(p.values())
+    return {k: v / t for k, v in p.items()}
 
 def okey(market, outcome, point):
     """Key that identifies the same bet across books. Spreads/totals must match the point exactly."""
     return (market, outcome, None if market == 'h2h' else float(point))
 
-def fair_probs(quotes):
+def fair_probs(quotes, method='multiplicative'):
     """quotes: list of (market, outcome, point, price) from the sharp book for one event.
     Pairs the two sides of each market/line and de-vigs them."""
     groups = defaultdict(dict)
@@ -42,7 +59,7 @@ def fair_probs(quotes):
         if len(prices) == 2:          # need both sides, otherwise no fair price
             if g[0] == 'spreads' and sum(k[2] for k in prices) != 0:
                 continue              # sides must be +x / -x of the same line
-            out.update(devig(prices))
+            out.update(devig(prices, method))
     return out
 
 def latest_usable_run(con):
@@ -81,7 +98,7 @@ def decide(con, rules, now=None):
             sharp_age = (now - parse_t(sq[0][5])).total_seconds() / 60
             if sharp_age > S['max_sharp_age_min']:
                 continue
-            fair = fair_probs([(r[6], r[7], r[8], r[9]) for r in sq])
+            fair = fair_probs([(r[6], r[7], r[8], r[9]) for r in sq], S['devig'])
             best = {}
             for r in rs:
                 if r[4] not in S['soft_books']:

@@ -21,7 +21,8 @@ def compute_clv(con, rules, now=None):
     now = now or utcnow()
     sharp, gap_max = rules['collector']['sharp_book'], rules['clv']['max_close_gap_min']
     todo = con.execute("SELECT bet_id, event_id, commence_utc, market, outcome, point, price FROM paper_bets "
-                       "WHERE clv_status IS NULL AND commence_utc <= ?", (iso(now),)).fetchall()
+                       "WHERE clv_status IS NULL AND commence_utc <= ? AND rules_version=?",
+                       (iso(now), rules['rules_version'])).fetchall()
     for bet_id, eid, ko, m, o, pt, price in todo:
         last = con.execute(
             "SELECT o.run_id, MAX(o.fetched_utc) FROM odds o JOIN runs r ON r.run_id=o.run_id "
@@ -34,7 +35,7 @@ def compute_clv(con, rules, now=None):
         gap = (parse_t(ko) - parse_t(t)).total_seconds() / 60
         q = con.execute("SELECT market, outcome, point, price FROM odds WHERE run_id=? AND event_id=? AND book=?",
                         (run_id, eid, sharp)).fetchall()
-        fair = fair_probs(q)
+        fair = fair_probs(q, rules['strategy']['devig'])
         k = okey(m, o, pt)
         close_pt = next((r[2] for r in q if r[0] == m and r[1] == o), None)
         if gap > gap_max:

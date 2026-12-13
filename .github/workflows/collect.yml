@@ -33,6 +33,9 @@ jobs:
           python -m oddsbot.strategy
           python -m oddsbot.clv
           python -m oddsbot.report > /dev/null && cp reports/latest.md store/REPORT.md
+          RULES=rules_v2.json python -m oddsbot.strategy
+          RULES=rules_v2.json python -m oddsbot.clv
+          RULES=rules_v2.json python -m oddsbot.report > /dev/null && cp reports/latest.md store/REPORT_v2.md
       - name: Phone alerts (ntfy)
         env: { DB: store/data/odds.sqlite, NTFY_TOPIC: "${{ secrets.NTFY_TOPIC }}" }
         run: python -m oddsbot.notify || echo "::warning::alert send failed"

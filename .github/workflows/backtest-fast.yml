@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       max_credits_per_chunk: { description: "Credit cap per chunk", default: "60000" }
+      rules: { description: "Rules file", default: "rules_v1.json" }
 permissions: { contents: write }
 jobs:
   chunk:
@@ -33,6 +34,7 @@ jobs:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           DB: chunk.sqlite
           RAW_DIR: raw
+          RULES: ${{ inputs.rules }}
         run: |
           set -- ${{ matrix.range }}
           python -m oddsbot.backtest --games games.csv --from $1 --to $2 --max-credits ${{ inputs.max_credits_per_chunk }} | tail -40
@@ -56,16 +58,17 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: chunks }
       - name: Merge + report
+        env: { RULES: "${{ inputs.rules }}" }
         run: |
           python -m oddsbot.merge backtest_all.sqlite $(ls chunks/*/chunk.sqlite) | tee BACKTEST.md
           cat BACKTEST.md >> "$GITHUB_STEP_SUMMARY"
       - name: Save to backtest-fast branch
         run: |
           mkdir out && cp BACKTEST.md backtest_all.sqlite out/ && cd out
-          git init -q -b backtest-fast && git config user.name oddsbot && git config user.email oddsbot@users.noreply.github.com
+          B=backtest-$(basename ${{ inputs.rules }} .json); git init -q -b $B && git config user.name oddsbot && git config user.email oddsbot@users.noreply.github.com
           git add -A && git commit -qm "backtest $(date -u +%FT%H:%MZ)"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" backtest-fast:backtest-fast
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" $B:$B
       - name: Phone summary
         env: { NTFY_TOPIC: "${{ secrets.NTFY_TOPIC }}" }
         run: |
-          [ -n "$NTFY_TOPIC" ] && curl -s -H "Title: Backtest finished" --data-binary @<(grep -E "Verdict|Mean CLV|CLV 95%|Results" BACKTEST.md) "https://ntfy.sh/$NTFY_TOPIC" || true
+          [ -n "$NTFY_TOPIC" ] && curl -s -H "Title: Backtest finished (${{ inputs.rules }})" --data-binary @<(grep -E "Verdict|Mean CLV|CLV 95%|Results" BACKTEST.md) "https://ntfy.sh/$NTFY_TOPIC" || true

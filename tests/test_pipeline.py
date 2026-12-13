@@ -151,3 +151,10 @@ def test_prefetch_keeps_order_and_replay_sequential():
     snaps = [T0 + dt.timedelta(minutes=i) for i in range(20)]
     cache = backtest.prefetch(snaps, lambda w: (200, w, b'[]', {}), workers=8)
     assert list(cache) == snaps and all(cache[w][1] == w for w in snaps)
+
+def test_shin_devig():
+    m = strategy.devig({'a': -110, 'b': -110}, 'shin')
+    assert abs(m['a'] - 0.5) < 1e-9
+    mult = strategy.devig({'fav': -500, 'dog': 400})
+    shin = strategy.devig({'fav': -500, 'dog': 400}, 'shin')
+    assert abs(sum(shin.values()) - 1) < 1e-9 and shin['dog'] < mult['dog']

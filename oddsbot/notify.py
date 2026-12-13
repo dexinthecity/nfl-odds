@@ -17,14 +17,14 @@ def messages(con):
             out.append(('DATA SOURCE FAILURE', runs[0][1] or 'see REPORT.md', 'high', 'warning'))
         if prev == 'DATA_SOURCE_FAILURE' and cur in ('OK', 'DEGRADED'):
             out.append(('Odds feed recovered', f'latest run: {cur}', 'default', 'white_check_mark'))
-    last = con.execute("SELECT decided_utc, status FROM strategy_runs ORDER BY rowid DESC LIMIT 1").fetchone()
-    if last and last[1] == 'BETS_LOGGED':
-        bets = con.execute("SELECT away, home, market, outcome, point, book, price, ev FROM paper_bets "
-                           "WHERE decided_utc=?", (last[0],)).fetchall()
+    mx = con.execute("SELECT MAX(decided_utc) FROM strategy_runs").fetchone()[0]
+    bets = con.execute("SELECT away, home, market, outcome, point, book, price, ev, rules_version FROM paper_bets "
+                       "WHERE decided_utc >= strftime('%Y-%m-%dT%H:%M:%SZ', ?, '-2 minutes')", (mx,)).fetchall() if mx else []
+    if bets:
         lines = []
-        for away, home, m, o, pt, book, price, ev in bets:
+        for away, home, m, o, pt, book, price, ev, ver in bets:
             line = '' if pt is None else (f' {pt:+g}' if m == 'spreads' else f' {pt:g}')
-            lines.append(f'{away} @ {home}: {o}{line} {price:+d} at {book} (EV {ev:.1%})')
+            lines.append(f'{away} @ {home}: {o}{line} {price:+d} at {book} (EV {ev:.1%}, {ver})')
         out.append((f'{len(bets)} new PAPER bet(s) - not a real-money signal', '\n'.join(lines), 'default', 'memo'))
     return out
 
