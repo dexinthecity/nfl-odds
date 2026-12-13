@@ -1,5 +1,5 @@
 # NFL line-shop report (props_v1)
-Generated 2026-12-13T22:01:34Z
+Generated 2026-12-13T22:03:13Z
 
 **Verdict: ELIGIBLE FOR SMALL REAL STAKES**
 
@@ -10,14 +10,14 @@ Generated 2026-12-13T22:01:34Z
 - Decision runs: {}
 
 ## Paper bets
-- Logged: 1428; past kickoff: 1428; settled: 0
+- Logged: 1428; past kickoff: 1428; settled: 1371
 - Close status: {'CLV_OK': 1245, 'CLOSE_POINT_MOVED': 143, 'CLOSE_UNRELIABLE': 40}
 - Mean CLV (EV at close): 2.29% 
 - CLV 95% CI: [2.07%, 2.52%]
 - Moved-line CLV: none
 - All CLV incl. estimated: n=1245, mean 2.29%, 95% CI [2.07%, 2.52%], capture 87.2%
 - Mean EV at decision: 4.38%
-- Results: none settled
+- Results: -26.14 units, ROI -1.9% (noisy; CLV is the primary signal)
 - CLV by market (n, mean%): {'player_pass_yds': (10, 2.35), 'player_reception_yds': (103, 2.12), 'player_receptions': (1057, 2.37), 'player_rush_yds': (75, 1.39)}
 - CLV by book (n, mean%): {'betmgm': (331, 2.94), 'betrivers': (242, 3.33), 'draftkings': (146, 1.74), 'fanatics': (13, 4.26), 'fanduel': (361, 1.39), 'williamhill_us': (152, 1.75)}
 
@@ -33,30 +33,26 @@ Generated 2026-12-13T22:01:34Z
   "bets": 498,
   "clv_ok": 391,
   "mean_clv%": 1.86,
-  "roi%": null
+  "roi%": -2.2
  },
  "2024": {
   "bets": 455,
   "clv_ok": 432,
   "mean_clv%": 2.73,
-  "roi%": null
+  "roi%": -5.1
  },
  "2025": {
   "bets": 348,
   "clv_ok": 304,
   "mean_clv%": 2.68,
-  "roi%": null
+  "roi%": 5.2
  },
  "2026": {
   "bets": 127,
   "clv_ok": 118,
   "mean_clv%": 1.13,
-  "roi%": null
+  "roi%": -8.4
  }
 }
 
-## By market (n, CLV%, ROI%)
-('player_pass_yds', 17, 2.35, None)
-('player_reception_yds', 176, 2.12, None)
-('player_receptions', 1117, 2.37, None)
-('player_rush_yds', 118, 1.39, None)
+## Calibration check (CLV_OK settled): Overs won 295 vs 321.0 implied by close; Unders 285 vs 273.2
