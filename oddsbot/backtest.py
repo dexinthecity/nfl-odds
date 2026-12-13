@@ -14,7 +14,8 @@ Usage:
 Resumable: snapshots already in the DB are skipped, so a run cut off by the budget can continue.
 games.csv = nflverse games file (github.com/nflverse/nfldata/blob/master/data/games.csv).
 """
-import argparse, csv, datetime as dt, json, os, statistics as st
+import argparse, csv, datetime as dt, json, os, statistics as st, time
+from concurrent.futures import ThreadPoolExecutor
 import requests
 from zoneinfo import ZoneInfo
 from . import db, collector, strategy, clv, report
@@ -54,6 +55,25 @@ def fetch_snapshot(api_key, cfg, when):
         return r.status_code, None, r.content, r.headers
     p = r.json()
     return 200, parse_t(p['timestamp']), json.dumps(p['data']).encode(), r.headers
+
+def fetch_with_retry(key, cfg, when, tries=6):
+    for i in range(tries):
+        try:
+            res = fetch_snapshot(key, cfg, when)
+        except requests.RequestException as ex:
+            res = (599, None, str(ex).encode(), {})
+        if res[0] not in (429, 500, 502, 503, 504, 599):
+            return res
+        time.sleep(min(30, 2 ** i))
+    return res
+
+def prefetch(snaps, get, workers):
+    """Download snapshots in parallel (network-bound). Replay itself stays strictly sequential."""
+    cache = {}
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        for when, res in zip(snaps, ex.map(get, snaps)):
+            cache[when] = res
+    return cache
 
 def replay(con, rules, snaps, get, max_credits, log=print):
     """get(when) -> (status, snapshot_time, body_bytes, headers). Injected so it can be tested offline."""
@@ -108,7 +128,7 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--games', required=True); ap.add_argument('--from', dest='start', required=True)
     ap.add_argument('--to', dest='end', required=True); ap.add_argument('--max-credits', type=int, default=100000)
-    ap.add_argument('--dry-run', action='store_true')
+    ap.add_argument('--dry-run', action='store_true'); ap.add_argument('--workers', type=int, default=12)
     a = ap.parse_args()
     rules = json.load(open(os.environ.get('RULES', 'rules_v1.json')))
     games = load_games(a.games, a.start, a.end); snaps = snapshot_times(games)
@@ -118,7 +138,12 @@ if __name__ == '__main__':
         raise SystemExit
     con = db.connect(os.environ.get('DB', 'data/backtest.sqlite'))   # never mixed with the live paper DB
     key = os.environ['ODDS_API_KEY']
-    spent = replay(con, rules, snaps, lambda w: fetch_snapshot(key, rules['collector'], w), a.max_credits)
+    done = {r[0].split(';')[0] for r in con.execute("SELECT reason FROM runs WHERE reason LIKE 'requested %'")}
+    todo = [w for w in snaps if f'requested {iso(w)}' not in done][: a.max_credits // per]
+    t0 = time.time()
+    cache = prefetch(todo, lambda w: fetch_with_retry(key, rules['collector'], w), a.workers)
+    print(f'fetched {len(cache)} snapshots in {time.time() - t0:.0f}s')
+    spent = replay(con, rules, todo, lambda w: cache[w], a.max_credits)
     clv.compute_clv(con, rules, now=dt.datetime.now(dt.timezone.utc))
     print('settled', settle_from_games(con, games), '| credits this run', spent)
     md, verdict = report.build(con, rules)

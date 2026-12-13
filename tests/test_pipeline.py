@@ -146,3 +146,8 @@ def test_historical_replay(con, tmp_path):
     assert backtest.settle_from_games(con, games) == 2
     s = backtest.season_split(con)[2026]
     assert s['bets'] == 2 and s['clv_ok'] >= 1 and s['roi%'] == 25.0
+
+def test_prefetch_keeps_order_and_replay_sequential():
+    snaps = [T0 + dt.timedelta(minutes=i) for i in range(20)]
+    cache = backtest.prefetch(snaps, lambda w: (200, w, b'[]', {}), workers=8)
+    assert list(cache) == snaps and all(cache[w][1] == w for w in snaps)

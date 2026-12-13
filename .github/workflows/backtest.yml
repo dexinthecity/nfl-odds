@@ -30,7 +30,7 @@ jobs:
           DB: store/data/backtest.sqlite
           RAW_DIR: store/data/bt_raw
         run: |
-          ARGS="--games games.csv --from ${{ inputs.from }} --to ${{ inputs.to }} --max-credits ${{ inputs.max_credits }}"
+          ARGS="--games games.csv --from ${{ inputs.from }} --to ${{ inputs.to }} --max-credits ${{ inputs.max_credits }} --workers 16"
           if [ "${{ inputs.dry_run }}" = "true" ]; then ARGS="$ARGS --dry-run"; fi
           python -m oddsbot.backtest $ARGS | tee store/BACKTEST.md
           cat store/BACKTEST.md >> "$GITHUB_STEP_SUMMARY"
