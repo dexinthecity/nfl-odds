@@ -54,6 +54,7 @@ jobs:
           curl -fsSL -o games.csv https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv
           for y in 2023 2024 2025 2026; do curl -fsSL -o stats_$y.parquet https://github.com/nflverse/nflverse-data/releases/download/stats_player/stats_player_week_$y.parquet; done
           python -m oddsbot.merge props_all.sqlite $(ls chunks/*/props_chunk.sqlite) > /dev/null
+          set -o pipefail
           python -m oddsbot.props_settle props_all.sqlite games.csv stats_*.parquet | tee BACKTEST.md
           python - >> BACKTEST.md <<'PY'
           import json, sqlite3

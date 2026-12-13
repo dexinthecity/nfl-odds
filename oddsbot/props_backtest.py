@@ -42,7 +42,8 @@ def load_stats(paths):
                                                'receiving_yards', 'receptions']) for p in paths])
     return {(r.game_id, props.norm_name(r.player_display_name)):
             {'passing_yards': r.passing_yards, 'rushing_yards': r.rushing_yards,
-             'receiving_yards': r.receiving_yards, 'receptions': r.receptions} for r in s.itertuples()}
+             'receiving_yards': r.receiving_yards, 'receptions': r.receptions}
+            for r in s.dropna(subset=['game_id', 'player_display_name']).fillna(0).itertuples()}
 
 def game_map(con, games_csv):
     from .backtest import TEAMS
@@ -54,7 +55,7 @@ def game_map(con, games_csv):
     for eid, ko, home, away in con.execute("SELECT DISTINCT event_id, commence_utc, home, away FROM paper_bets"):
         cands = g.get((inv.get(home), inv.get(away)), [])
         d0 = parse_t(ko)
-        best = [gid for day, gid in cands if abs((dt.datetime.fromisoformat(day).replace(tzinfo=dt.timezone.utc) - d0).days) <= 1]
+        best = [gid for day, gid in cands if abs((dt.date.fromisoformat(day) - d0.date()).days) <= 1]
         if best:
             out[eid] = best[0]
     return out
