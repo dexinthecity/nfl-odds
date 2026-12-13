@@ -1,0 +1,21 @@
+name: settle-nfl-paper-bets
+on:
+  schedule: [ { cron: "45 6,13,21 * * *" } ]   # 3x daily, 2 API credits each
+  workflow_dispatch: {}
+concurrency: { group: nfl-odds-data, cancel-in-progress: false }
+permissions: { contents: write }
+jobs:
+  settle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests==2.32.3
+      - run: git fetch origin data:data && git worktree add store data
+      - env: { ODDS_API_KEY: "${{ secrets.ODDS_API_KEY }}", DB: store/data/odds.sqlite }
+        run: |
+          python -m oddsbot.clv
+          python -m oddsbot.report > /dev/null && cp reports/latest.md store/REPORT.md
+      - run: bash scripts/save_data.sh

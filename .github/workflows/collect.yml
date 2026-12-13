@@ -1,0 +1,44 @@
+name: collect-nfl-odds
+on:
+  schedule:
+    - cron: "0,30 * * * *"            # baseline: every 30 min
+    - cron: "10,20,40,50 17-23 * * 0" # Sunday game windows (UTC): every 10 min
+    - cron: "10,20,40,50 0-3 * * 1,2,5" # SNF / MNF / TNF closes (UTC)
+  workflow_dispatch: {}
+concurrency: { group: nfl-odds-data, cancel-in-progress: false }
+permissions: { contents: write }
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests==2.32.3
+      - name: Restore data branch
+        run: |
+          if git fetch -q origin data:data; then git worktree add store data
+          else git worktree add --orphan -b data store; fi
+          mkdir -p store/data/raw
+      - name: Collect odds
+        id: collect
+        env: { ODDS_API_KEY: "${{ secrets.ODDS_API_KEY }}", DB: store/data/odds.sqlite, RAW_DIR: store/data/raw }
+        run: python -m oddsbot.collector
+        continue-on-error: true          # still save the failure row, then fail the job below
+      - name: Decide (paper) + CLV
+        env: { DB: store/data/odds.sqlite }
+        run: |
+          python -m oddsbot.strategy
+          python -m oddsbot.clv
+          python -m oddsbot.report > /dev/null && cp reports/latest.md store/REPORT.md
+      - name: Phone alerts (ntfy)
+        env: { DB: store/data/odds.sqlite, NTFY_TOPIC: "${{ secrets.NTFY_TOPIC }}" }
+        run: python -m oddsbot.notify || echo "::warning::alert send failed"
+      - name: Save data branch (single orphan commit, no history bloat)
+        run: bash scripts/save_data.sh
+      - name: Fail loudly on data-source failure
+        if: steps.collect.outcome == 'failure'
+        run: |
+          echo "::error::DATA_SOURCE_FAILURE - see runs table / REPORT.md"; exit 1

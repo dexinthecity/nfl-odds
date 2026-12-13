@@ -1,0 +1,47 @@
+name: historical-backtest
+on:
+  workflow_dispatch:
+    inputs:
+      from:        { description: "Start date (YYYY-MM-DD)", default: "2022-09-01" }
+      to:          { description: "End date (YYYY-MM-DD)",   default: "2026-12-12" }
+      max_credits: { description: "Credit budget for this run", default: "100000" }
+      dry_run:     { description: "Estimate credits only", type: boolean, default: true }
+concurrency: { group: nfl-backtest, cancel-in-progress: false }
+permissions: { contents: write }
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests==2.32.3
+      - name: Schedule source (nflverse)
+        run: curl -fsSL -o games.csv https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv
+      - name: Restore previous backtest DB (resume)
+        run: |
+          if git fetch -q origin backtest:backtest; then git worktree add store backtest
+          else git worktree add --orphan -b backtest store; fi
+          mkdir -p store/data
+      - name: Run
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          DB: store/data/backtest.sqlite
+          RAW_DIR: store/data/bt_raw
+        run: |
+          ARGS="--games games.csv --from ${{ inputs.from }} --to ${{ inputs.to }} --max-credits ${{ inputs.max_credits }}"
+          if [ "${{ inputs.dry_run }}" = "true" ]; then ARGS="$ARGS --dry-run"; fi
+          python -m oddsbot.backtest $ARGS | tee store/BACKTEST.md
+          cat store/BACKTEST.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Save (resumable)
+        if: ${{ inputs.dry_run == false }}
+        run: |
+          cd store && git config user.name oddsbot && git config user.email oddsbot@users.noreply.github.com
+          git add -A && (git commit -q --amend -m "backtest $(date -u +%FT%H:%MZ)" 2>/dev/null || git commit -q -m "backtest $(date -u +%FT%H:%MZ)")
+          git push -q -f origin HEAD:backtest
+      - name: Phone summary
+        if: ${{ inputs.dry_run == false }}
+        env: { NTFY_TOPIC: "${{ secrets.NTFY_TOPIC }}" }
+        run: |
+          [ -n "$NTFY_TOPIC" ] && curl -s -H "Title: Backtest finished" --data-binary @<(grep -E "Verdict|Mean CLV|CLV 95%|credits this run" store/BACKTEST.md) "https://ntfy.sh/$NTFY_TOPIC" || true
