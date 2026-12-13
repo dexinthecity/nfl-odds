@@ -1,0 +1,77 @@
+name: props-backtest
+on:
+  workflow_dispatch:
+    inputs:
+      max_credits_per_chunk: { description: "Credit cap per chunk", default: "50000" }
+      dry_run: { description: "Estimate credits only", type: boolean, default: true }
+permissions: { contents: write, actions: read }
+jobs:
+  chunk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        range:
+          - "2023-09-01 2023-11-15"
+          - "2023-11-16 2024-02-28"
+          - "2024-09-01 2024-11-15"
+          - "2024-11-16 2025-02-28"
+          - "2025-09-01 2025-11-15"
+          - "2025-11-16 2026-02-28"
+          - "2026-09-01 2026-10-25"
+          - "2026-10-26 2026-12-12"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests==2.32.3
+      - run: git fetch -q origin lines && git show origin/lines:pinnacle_lines.csv > pinnacle_lines.csv
+      - name: Run chunk
+        env: { ODDS_API_KEY: "${{ secrets.ODDS_API_KEY }}", DB: props_chunk.sqlite }
+        run: |
+          set -- ${{ matrix.range }}
+          A="--lines pinnacle_lines.csv --from $1 --to $2 --max-credits ${{ inputs.max_credits_per_chunk }}"
+          [ "${{ inputs.dry_run }}" = "true" ] && A="$A --dry-run"
+          python -m oddsbot.props_backtest $A
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.dry_run == false }}
+        with: { name: "props-chunk-${{ strategy.job-index }}", path: props_chunk.sqlite }
+  merge:
+    needs: chunk
+    if: ${{ always() && inputs.dry_run == false }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests==2.32.3 pandas pyarrow
+      - uses: actions/download-artifact@v4
+        with: { path: chunks, pattern: "props-chunk-*" }
+      - name: Merge, settle, report
+        env: { RULES: rules_props_v1.json }
+        run: |
+          curl -fsSL -o games.csv https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv
+          for y in 2023 2024 2025 2026; do curl -fsSL -o stats_$y.parquet https://github.com/nflverse/nflverse-data/releases/download/stats_player/stats_player_week_$y.parquet; done
+          python -m oddsbot.merge props_all.sqlite $(ls chunks/*/props_chunk.sqlite) > /dev/null
+          python -m oddsbot.props_settle props_all.sqlite games.csv stats_*.parquet | tee BACKTEST.md
+          python - >> BACKTEST.md <<'PY'
+          import json, sqlite3
+          from oddsbot import db, report, backtest
+          con = db.connect('props_all.sqlite'); rules = json.load(open('rules_props_v1.json'))
+          md, v = report.build(con, rules); print(md)
+          print('\n## By season\n' + json.dumps(backtest.season_split(con), indent=1))
+          print('\n## By market (n, CLV%, ROI%)')
+          for r in con.execute("SELECT market, COUNT(*), ROUND(100*AVG(CASE WHEN clv_status='CLV_OK' THEN clv_ev END),2), ROUND(100*AVG(CASE WHEN result IN ('WIN','LOSS') THEN pnl_units END),1) FROM paper_bets GROUP BY 1"): print(r)
+          PY
+          cat BACKTEST.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Save
+        run: |
+          mkdir out && cp BACKTEST.md props_all.sqlite out/ && cd out
+          git init -q -b backtest-props_v1 && git config user.name oddsbot && git config user.email oddsbot@users.noreply.github.com
+          git add -A && git commit -qm "props_v1 backtest $(date -u +%FT%H:%MZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" backtest-props_v1:backtest-props_v1
+      - name: Phone summary
+        env: { NTFY_TOPIC: "${{ secrets.NTFY_TOPIC }}" }
+        run: |
+          [ -n "$NTFY_TOPIC" ] && curl -s -H "Title: Props backtest finished" --data-binary @<(grep -E "Verdict|Mean CLV|CLV 95%|Results" BACKTEST.md) "https://ntfy.sh/$NTFY_TOPIC" || true

@@ -22,4 +22,11 @@ jobs:
           RULES=rules_v2.json python -m oddsbot.report > /dev/null && cp reports/latest.md store/REPORT_v2.md
           RULES=rules_v2_1.json python -m oddsbot.clv
           RULES=rules_v2_1.json python -m oddsbot.report > /dev/null && cp reports/latest.md store/REPORT_v2_1.md
+      - name: Settle props from nflverse player stats
+        run: |
+          pip install -q pandas pyarrow
+          curl -fsSL -o games.csv https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv
+          curl -fsSL -o stats_2026.parquet https://github.com/nflverse/nflverse-data/releases/download/stats_player/stats_player_week_2026.parquet
+          python -m oddsbot.props_settle store/data/odds.sqlite games.csv stats_2026.parquet
+          RULES=rules_props_v1.json python -m oddsbot.report > /dev/null && cp reports/latest.md store/REPORT_props.md
       - run: bash scripts/save_data.sh

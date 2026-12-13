@@ -1,0 +1,29 @@
+{
+ "rules_version": "props_v1",
+ "frozen_note": "Frozen before any props data was seen. Changing anything = props_v2 + new paper record.",
+ "collector": {
+  "regions": "us",
+  "markets": ["player_pass_yds", "player_rush_yds", "player_reception_yds", "player_receptions"]
+ },
+ "strategy": {
+  "sharp_book": "pinnacle",
+  "soft_books": ["draftkings", "fanduel", "betmgm", "williamhill_us", "espnbet", "fanatics", "betrivers"],
+  "devig": "shin",
+  "fair": "pinnacle at same line if quoted, else leave-one-out median of other books",
+  "min_consensus_books": 3,
+  "min_ev": 0.03,
+  "max_ev": 0.12,
+  "max_quote_age_min": 60,
+  "decide_min_minutes_before_kickoff": 15,
+  "decide_max_hours_before_kickoff": 24,
+  "stake_units": 1.0
+ },
+ "clv": {"max_close_gap_min": 30},
+ "promotion_gate": {
+  "min_clv_bets": 300,
+  "clv_ci95_lower_gt": 0.0,
+  "min_close_capture_rate": 0.8,
+  "max_collector_failure_rate": 0.05,
+  "note": "Props limits are low; even a pass means small stakes only."
+ }
+}

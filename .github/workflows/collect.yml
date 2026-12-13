@@ -39,6 +39,11 @@ jobs:
           RULES=rules_v2_1.json python -m oddsbot.strategy
           RULES=rules_v2_1.json python -m oddsbot.clv
           RULES=rules_v2_1.json python -m oddsbot.report > /dev/null && cp reports/latest.md store/REPORT_v2_1.md
+      - name: Player props (props_v1, paper)
+        env: { ODDS_API_KEY: "${{ secrets.ODDS_API_KEY }}", DB: store/data/odds.sqlite, PROPS_RULES: rules_props_v1.json }
+        run: |
+          python -m oddsbot.props || echo "::warning::props pass failed"
+          RULES=rules_props_v1.json python -m oddsbot.report > /dev/null && cp reports/latest.md store/REPORT_props.md
       - name: Phone alerts (ntfy)
         env: { DB: store/data/odds.sqlite, NTFY_TOPIC: "${{ secrets.NTFY_TOPIC }}" }
         run: python -m oddsbot.notify || echo "::warning::alert send failed"

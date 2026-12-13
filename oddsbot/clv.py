@@ -100,7 +100,7 @@ def settle(con, scores, now=None):
     n = 0
     for bet_id, eid, m, o, pt, price, home, away, stake in con.execute(
             "SELECT bet_id, event_id, market, outcome, point, price, home, away, stake_units "
-            "FROM paper_bets WHERE result IS NULL").fetchall():
+            "FROM paper_bets WHERE result IS NULL AND market IN ('h2h','spreads','totals')").fetchall():
         if eid not in done:
             continue
         hs, as_ = done[eid]
