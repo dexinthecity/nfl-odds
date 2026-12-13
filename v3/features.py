@@ -91,7 +91,7 @@ def build(games_csv, pbp_folder, R):
             dev = q.qb_epa - lg_db.get(r.season, 0.0)
             w = min(1.0, A * q.qb_db / 35.0)                               # weight by volume
             qbr[q.id] = (1 - w) * qbr.get(q.id, dev) + w * dev if q.id in qbr else dev
-            qbn[q.id] = qbn.get(q.id, 0) * (1 - A) + q.qb_db
+            qbn[q.id] = qbn.get(q.id, 0) + q.qb_db          # career dropbacks: shrink only small samples
     f = pd.DataFrame(rows)
     g = g.merge(f, on='game_id')
     P, D = R['plays_per_team'], R['dropbacks_per_team']
