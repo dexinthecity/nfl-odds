@@ -1,0 +1,28 @@
+{
+ "rules_version": "predict_v3",
+ "frozen_note": "Frozen before any evaluation against 2022-2026 early lines. Params chosen a priori, not tuned.",
+ "model": {
+  "alpha": 0.10, "carry": 0.5, "k_qb": 150, "qb_replacement_pct": 0.25,
+  "plays_per_team": 58, "dropbacks_per_team": 36,
+  "features": ["epa_margin", "qb_margin", "rest_diff", "neutral"],
+  "fit": "OLS on home margin, walk-forward on seasons 2016..(test-1); 2015 is rating warm-up only",
+  "sigma": 13.5
+ },
+ "strategy": {
+  "market": "spreads",
+  "decision_line": "pinnacle_48h",
+  "decision_max_mins_before": 3600,
+  "close_max_mins_before": 30,
+  "min_edge_points": 2.5,
+  "price": "pinnacle price at the 48h snapshot",
+  "devig": "shin"
+ },
+ "dev_seasons": [2017, 2018, 2019, 2020, 2021],
+ "holdout_seasons": [2022, 2023, 2024, 2025, 2026],
+ "promotion_gate": {
+  "model_mae_below_early_line_mae": true,
+  "min_bets": 250,
+  "clv_ci95_lower_gt": 0.0,
+  "min_positive_clv_seasons": 4
+ }
+}
