@@ -5,17 +5,37 @@ clv_ev = close_fair_prob * decimal(bet price) - 1   (expected value judged by th
 clv_status:
   CLV_OK            close found within max_close_gap_min of kickoff, same line available
   CLOSE_UNRELIABLE  last sharp snapshot too long before kickoff (missed capture) - excluded from gate
-  CLOSE_POINT_MOVED spread/total line moved; same-point close price unavailable - excluded, counted
+  CLV_ADJ           spread/total line moved; close fair prob for the bet's point estimated from
+                    Pinnacle's closing line with a normal margin model (sigma 13.5 pts). Reported
+                    separately; NOT counted as captured by the frozen v1/v2 gates.
+  CLOSE_POINT_MOVED line moved and no closing line for that outcome to adjust from
   CLOSE_MISSING     no sharp snapshot at all
 Missed snapshots are never back-filled after the fact.
 """
 import json, os, sys
+from statistics import NormalDist
 import requests
 from . import db
 from .collector import parse_t, iso, utcnow
 from .strategy import fair_probs, okey, dec
 
 SCORES = 'https://api.the-odds-api.com/v4/sports/americanfootball_nfl/scores'
+
+SIGMA = 13.5
+_N = NormalDist()
+
+def adjust_to_point(market, outcome, close_point, close_p, bet_point, sigma=SIGMA):
+    """Fair prob of the bet's point given the closing line's fair prob (normal margin model).
+    Ignores NFL key numbers (3, 7), so treat as an estimate."""
+    close_p = min(max(close_p, 1e-6), 1 - 1e-6)
+    if market == 'totals' and outcome == 'Under':
+        mu = close_point - sigma * _N.inv_cdf(close_p)          # P(T < L) = p
+        return _N.cdf((bet_point - mu) / sigma)
+    # Over: win if T > x.  Spread: win if team margin M > -x  (same form with threshold -x)
+    thr_close = close_point if market == 'totals' else -close_point
+    thr_bet = bet_point if market == 'totals' else -bet_point
+    mu = thr_close - sigma * _N.inv_cdf(1 - close_p)
+    return 1 - _N.cdf((thr_bet - mu) / sigma)
 
 def compute_clv(con, rules, now=None):
     now = now or utcnow()
@@ -41,7 +61,14 @@ def compute_clv(con, rules, now=None):
         if gap > gap_max:
             st, fp, ev = 'CLOSE_UNRELIABLE', fair.get(k), None
         elif k not in fair:
-            st, fp, ev = 'CLOSE_POINT_MOVED', None, None
+            alt = [(kk, p) for kk, p in fair.items() if kk[0] == m and kk[1] == o]
+            if m in ('spreads', 'totals') and alt:
+                (_, _, cpt), cp = alt[0]
+                fp = adjust_to_point(m, o, cpt, cp, pt)
+                st, ev = 'CLV_ADJ', round(fp * dec(price) - 1, 5)
+                close_pt = cpt
+            else:
+                st, fp, ev = 'CLOSE_POINT_MOVED', None, None
         else:
             st, fp = 'CLV_OK', fair[k]
             ev = round(fp * dec(price) - 1, 5)

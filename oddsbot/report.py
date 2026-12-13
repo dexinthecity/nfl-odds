@@ -28,6 +28,9 @@ def build(con, rules, now=None):
                        "WHERE rules_version=?", (ver,)).fetchall()
     graded = [b for b in bets if b[4] is not None]
     clv = [b[3] for b in graded if b[4] == 'CLV_OK']
+    clv_adj = [b[3] for b in graded if b[4] == 'CLV_ADJ']
+    clv_all = clv + clv_adj
+    lo2, hi2 = boot_ci(clv_all)
     capture = len(clv) / len(graded) if graded else 0.0
     lo, hi = boot_ci(clv)
     settled = [b for b in bets if b[5] is not None]
@@ -61,6 +64,8 @@ def build(con, rules, now=None):
           f"- Close status: {status_counts}",
           f"- Mean CLV (EV at close): {100*st.mean(clv):.2f}% " if clv else "- Mean CLV: n/a",
           f"- CLV 95% CI: [{100*lo:.2f}%, {100*hi:.2f}%]" if lo is not None else "- CLV 95% CI: n/a",
+          (f"- Moved-line CLV (estimated, not used by gate): n={len(clv_adj)}, mean {100*st.mean(clv_adj):.2f}%" if clv_adj else "- Moved-line CLV: none"),
+          (f"- All CLV incl. estimated: n={len(clv_all)}, mean {100*st.mean(clv_all):.2f}%, 95% CI [{100*lo2:.2f}%, {100*hi2:.2f}%], capture {len(clv_all)/len(graded):.1%}" if lo2 is not None else "- All CLV incl. estimated: n/a"),
           f"- Mean EV at decision: {100*st.mean([b[2] for b in bets]):.2f}%" if bets else "",
           f"- Results: {pnl:+.2f} units, ROI {100*pnl/staked:+.1f}% (noisy; CLV is the primary signal)" if settled else "- Results: none settled",
           f"- CLV by market (n, mean%): {seg(0)}", f"- CLV by book (n, mean%): {seg(1)}", "",

@@ -80,7 +80,9 @@ def test_clv_and_settlement(con, tmp_path):
     collect(con, tmp_path, tc, slate(tc, pin_h2h=(-140, 120), pin_tot=(45.5, -110, -110)))
     clv.compute_clv(con, RULES, now=KO + dt.timedelta(minutes=5))
     r = dict(con.execute("SELECT market, clv_status FROM paper_bets").fetchall())
-    assert r == {'h2h': 'CLV_OK', 'totals': 'CLOSE_POINT_MOVED'}
+    assert r == {'h2h': 'CLV_OK', 'totals': 'CLV_ADJ'}
+    # Over 44.5 +115 vs close 45.5 at 50/50 -> P(T>44.5)=0.5295 -> EV +13.8%
+    assert con.execute("SELECT round(clv_ev,3), close_point FROM paper_bets WHERE market='totals'").fetchone() == (0.138, 45.5)
     assert con.execute("SELECT round(clv_ev,3), close_gap_min FROM paper_bets WHERE market='h2h'").fetchone() == (0.095, 10.0)
     scores = [{'id': 'evt1', 'completed': True, 'home_team': 'Green Bay Packers', 'away_team': 'Buffalo Bills',
                'scores': [{'name': 'Green Bay Packers', 'score': '20'}, {'name': 'Buffalo Bills', 'score': '24'}]}]
@@ -158,3 +160,19 @@ def test_shin_devig():
     mult = strategy.devig({'fav': -500, 'dog': 400})
     shin = strategy.devig({'fav': -500, 'dog': 400}, 'shin')
     assert abs(sum(shin.values()) - 1) < 1e-9 and shin['dog'] < mult['dog']
+
+
+def test_adjust_to_point_symmetry():
+    # same point -> unchanged; spread moving against you lowers your cover prob
+    assert abs(clv.adjust_to_point('spreads', 'X', -3, 0.5, -3) - 0.5) < 1e-9
+    assert clv.adjust_to_point('spreads', 'X', -3.5, 0.5, -3) > 0.5     # you got -3, close -3.5: you beat it
+    assert clv.adjust_to_point('totals', 'Under', 45.5, 0.5, 44.5) < 0.5 # you took Under 44.5, close 45.5: worse
+    assert abs(clv.adjust_to_point('totals', 'Over', 45.5, 0.5, 44.5) + clv.adjust_to_point('totals', 'Under', 45.5, 0.5, 44.5) - 1) < 1e-9
+
+def test_next_week_without_pinnacle_is_not_degraded():
+    t = T0
+    evs = slate(t)
+    late = json.loads(json.dumps(slate(t, sharp=False)[0])); late['id'] = 'evt2'
+    late['commence_time'] = iso(t + dt.timedelta(days=6))
+    st, reason, stats = collector.validate(evs + [late], RULES['collector'], t, True)
+    assert st == 'OK' and stats['sharp_events'] == 1

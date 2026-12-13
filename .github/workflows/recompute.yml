@@ -1,0 +1,29 @@
+name: recompute-backtest-clv
+on:
+  workflow_dispatch:
+    inputs:
+      run_id: { description: "Run ID of a historical-backtest-fast run", required: true }
+      rules:  { description: "Rules file used by that run", default: "rules_v2.json" }
+permissions: { contents: write, actions: read }
+jobs:
+  recompute:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests==2.32.3
+      - uses: actions/download-artifact@v4
+        with: { run-id: "${{ inputs.run_id }}", github-token: "${{ github.token }}", path: chunks, pattern: "chunk-*" }
+      - name: Recompute + merge
+        env: { RULES: "${{ inputs.rules }}" }
+        run: |
+          python -m oddsbot.recompute chunks/*/chunk.sqlite
+          python -m oddsbot.merge all.sqlite $(ls chunks/*/chunk.sqlite) | tee BACKTEST.md
+          cat BACKTEST.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Save
+        run: |
+          B=recomputed-$(basename ${{ inputs.rules }} .json); mkdir out && cp BACKTEST.md all.sqlite out/ && cd out
+          git init -q -b $B && git config user.name oddsbot && git config user.email oddsbot@users.noreply.github.com
+          git add -A && git commit -qm "recomputed CLV from run ${{ inputs.run_id }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" $B:$B

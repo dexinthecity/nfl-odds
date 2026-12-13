@@ -9,11 +9,10 @@ def merge(out, paths):
     for i, p in enumerate(paths):
         con.execute(f"ATTACH DATABASE ? AS c{i}", (p,))
         con.execute(f"INSERT OR IGNORE INTO runs SELECT * FROM c{i}.runs")
-        con.execute(f"INSERT OR IGNORE INTO paper_bets SELECT * FROM c{i}.paper_bets WHERE clv_status='CLV_OK'")
-        con.commit()
-    for i, p in enumerate(paths):
-        con.execute(f"INSERT OR IGNORE INTO paper_bets SELECT * FROM c{i}.paper_bets")
-        con.commit()
+    for cond in ("clv_status='CLV_OK'", "clv_status='CLV_ADJ'", "1"):   # best close wins on duplicates
+        for i in range(len(paths)):
+            con.execute(f"INSERT OR IGNORE INTO paper_bets SELECT * FROM c{i}.paper_bets WHERE {cond}")
+    con.commit()
     for i in range(len(paths)):
         con.execute(f"DETACH DATABASE c{i}")
     return con

@@ -48,9 +48,12 @@ def validate(events, cfg, now, games_expected):
         for b in e['bookmakers']:
             if (now - parse_t(b['last_update'])).total_seconds() / 60 > cfg['max_book_update_age_min']:
                 stale += 1
+    # only games inside the decision window count: Pinnacle posts next week's games late
+    horizon = now + dt.timedelta(hours=cfg.get('coverage_window_h', 72))
+    upcoming = [e for e in events if now < parse_t(e['commence_time']) <= horizon]
+    sharp_events = sum(1 for e in upcoming if cfg['sharp_book'] in {b['key'] for b in e['bookmakers']})
     stats = {'n_events': len(events), 'n_books': len(books), 'sharp_events': sharp_events}
-    upcoming = [e for e in events if parse_t(e['commence_time']) > now]
-    if upcoming and sharp_events == 0:
+    if upcoming and sharp_events == 0 and any(parse_t(e['commence_time']) > now for e in events):
         return 'DATA_SOURCE_FAILURE', f"sharp book {cfg['sharp_book']} absent from all events", stats
     if len(books) < cfg['min_books']:
         problems.append(f'only {len(books)} books')
