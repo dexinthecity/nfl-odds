@@ -101,7 +101,7 @@ def decide(con, rules, now=None):
             fair = fair_probs([(r[6], r[7], r[8], r[9]) for r in sq], S['devig'])
             best = {}
             for r in rs:
-                if r[4] not in S['soft_books']:
+                if r[4] not in S['soft_books'] or r[6] not in S.get('bet_markets', ['h2h', 'spreads', 'totals']):
                     continue
                 if (now - parse_t(r[5])).total_seconds() / 60 > S['max_soft_age_min']:
                     continue

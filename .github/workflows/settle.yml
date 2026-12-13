@@ -20,4 +20,6 @@ jobs:
           python -m oddsbot.report > /dev/null && cp reports/latest.md store/REPORT.md
           RULES=rules_v2.json python -m oddsbot.clv
           RULES=rules_v2.json python -m oddsbot.report > /dev/null && cp reports/latest.md store/REPORT_v2.md
+          RULES=rules_v2_1.json python -m oddsbot.clv
+          RULES=rules_v2_1.json python -m oddsbot.report > /dev/null && cp reports/latest.md store/REPORT_v2_1.md
       - run: bash scripts/save_data.sh
