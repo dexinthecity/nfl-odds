@@ -82,3 +82,14 @@ def test_game_settlement_ignores_props(con):
     scores = [{'id': 'e1', 'completed': True, 'home_team': 'Seattle Seahawks', 'away_team': 'New York Giants',
                'scores': [{'name': 'Seattle Seahawks', 'score': '20'}, {'name': 'New York Giants', 'score': '17'}]}]
     assert clv.settle(con, scores) == 0
+
+def test_card_renders_and_flags_stale(tmp_path):
+    from oddsbot import card, db as _db
+    import test_pipeline as T
+    c = _db.connect(str(tmp_path / 'c.sqlite'))
+    T.collect(c, tmp_path, T.T0, T.slate(T.T0))
+    from oddsbot import strategy
+    strategy.decide(c, json.load(open('rules_v2_1.json')), now=T.T0 + dt.timedelta(minutes=2))
+    md = card.build(c, now=T.T0 + dt.timedelta(minutes=5))
+    assert 'Buffalo Bills ML' in md and 'PAPER ONLY' in md and 'not valid' not in md
+    assert 'not valid for decisions' in card.build(c, now=T.T0 + dt.timedelta(hours=3))

@@ -44,6 +44,9 @@ jobs:
         run: |
           python -m oddsbot.props || echo "::warning::props pass failed"
           RULES=rules_props_v1.json python -m oddsbot.report > /dev/null && cp reports/latest.md store/REPORT_props.md
+      - name: Betting card
+        env: { DB: store/data/odds.sqlite, CARD: store/CARD.md }
+        run: python -m oddsbot.card > /dev/null
       - name: Phone alerts (ntfy)
         env: { DB: store/data/odds.sqlite, NTFY_TOPIC: "${{ secrets.NTFY_TOPIC }}" }
         run: python -m oddsbot.notify || echo "::warning::alert send failed"
